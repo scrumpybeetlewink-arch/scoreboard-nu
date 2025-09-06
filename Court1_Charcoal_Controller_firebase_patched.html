@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>JoyScores — Court 1 (Controller · Firebase · Charcoal)</title>
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="charcoal.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="logo">JOY<strong>SCORES</strong></div>
+        <span class="tag">Court 1 · Controller</span>
+      </div>
+      <div class="head-controls">
+        <label for="setCount">Sets:</label>
+        <select id="setCount" class="select">
+          <option value="3" selected>Best of 3</option>
+          <option value="5">Best of 5</option>
+        </select>
+        <div id="last" class="last">Status: <span id="conn">…</span></div>
+      </div>
+    </header>
+
+    <div class="main">
+      <section class="scorecol">
+        <div class="row">
+          <div class="names">
+            <div class="player">
+              <span id="flag1a" class="flag">🇪🇸</span>
+              <input id="name1a" class="pname" type="text" value="PLAYER A" oninput="syncLabels(); saveState();"/>
+            </div>
+            <div class="player">
+              <span id="flag1b" class="flag">🇲🇽</span>
+              <input id="name1b" class="pname" type="text" value="PLAYER B" oninput="syncLabels(); saveState();"/>
+            </div>
+          </div>
+          <div id="sets1" class="sets"></div>
+          <div class="points" id="p1points">0</div>
+        </div>
+        <div class="row">
+          <div class="names">
+            <div class="player">
+              <span id="flag2a" class="flag">🇦🇷</span>
+              <input id="name2a" class="pname" type="text" value="PLAYER C" oninput="syncLabels(); saveState();"/>
+            </div>
+            <div class="player">
+              <span id="flag2b" class="flag">🇺🇾</span>
+              <input id="name2b" class="pname" type="text" value="PLAYER D" oninput="syncLabels(); saveState();"/>
+            </div>
+          </div>
+          <div id="sets2" class="sets"></div>
+          <div class="points" id="p2points">0</div>
+        </div>
+
+        <div class="dock">
+          <div class="team">
+            <div class="label" id="label1">PLAYER A / PLAYER B</div>
+            <div>
+              <button class="bigbtn" onclick="point('p1',-1)">−</button>
+              <button class="bigbtn" onclick="point('p1',+1)">+</button>
+            </div>
+          </div>
+          <div class="team">
+            <div class="label" id="label2">PLAYER C / PLAYER D</div>
+            <div>
+              <button class="bigbtn" onclick="point('p2',-1)">−</button>
+              <button class="bigbtn" onclick="point('p2',+1)">+</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="toolcol">
+        <div class="card">
+          <strong>Countries</strong>
+          <div class="row2">
+            <div>
+              <label for="search1a">Team 1 — Player A</label>
+              <input id="search1a" class="input" type="search" placeholder="Search country or code…" oninput="filterCountries('1a',this.value)"/>
+              <select id="country1a" class="select2" onchange="setPlayerCountry('1a',this.value)"></select>
+            </div>
+            <div>
+              <label for="search1b">Team 1 — Player B</label>
+              <input id="search1b" class="input" type="search" placeholder="Search country or code…" oninput="filterCountries('1b',this.value)"/>
+              <select id="country1b" class="select2" onchange="setPlayerCountry('1b',this.value)"></select>
+            </div>
+          </div>
+          <div class="row2">
+            <div>
+              <label for="search2a">Team 2 — Player C</label>
+              <input id="search2a" class="input" type="search" placeholder="Search country or code…" oninput="filterCountries('2a',this.value)"/>
+              <select id="country2a" class="select2" onchange="setPlayerCountry('2a',this.value)"></select>
+            </div>
+            <div>
+              <label for="search2b">Team 2 — Player D</label>
+              <input id="search2b" class="input" type="search" placeholder="Search country or code…" oninput="filterCountries('2b',this.value)"/>
+              <select id="country2b" class="select2" onchange="setPlayerCountry('2b',this.value)"></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="display:none"></div>
+      </aside>
+    </div>
+
+    <footer class="card" style="display:flex;gap:8px;justify-content:center;align-items:center;margin-top:8px">
+      <button class="btn" onclick="resetGame()">Reset Game</button>
+      <button class="btn" onclick="newMatch()">New Match</button>
+      <button class="btn" onclick="swapSides()">Swap Sides</button>
+    </footer>
+  </div>
+
+<script>
+'use strict';
+
+// ========== Firebase (modular) ==========
+// 1) Replace the placeholder config below with your real config from Firebase Console.
+//    Build → Hosting (for web app) or Project settings → General → Your apps → Web app.
+const firebaseConfig = {
+  apiKey: "AIzaSyASvA6CqGmxXl6ZFcR928AutSR86BQZxRw",
+  authDomain: "scoreboard-nu.firebaseapp.com",
+  databaseURL: "https://scoreboard-nu-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "scoreboard-nu",
+  storageBucket: "scoreboard-nu.firebasestorage.app",
+  messagingSenderId: "856803144501",
+  appId: "1:856803144501:web:88b8e3e06d690b2be9127c",
+  measurementId: "G-N8FPMC1X20"
+};
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+import { getDatabase, ref, onValue, set, update, goOnline, goOffline } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-database.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+
+// Court path you can duplicate for court2..court5 later
+const COURT_KEY = "court1";
+const stateRef = ref(db, `courts/${COURT_KEY}/state`);
+const presenceRef = ref(db, `courts/${COURT_KEY}/presence/controller`);
+
+// ---------- helpers (flags, countries) ----------
+function ccToEmoji(cc){ cc=(cc||'').toUpperCase(); return cc.replace(/./g,c=>String.fromCodePoint(127397+c.charCodeAt(0))); }
+const COUNTRIES=[["AF","Afghanistan"],["AL","Albania"],["DZ","Algeria"],["AD","Andorra"],["AO","Angola"],["AG","Antigua and Barbuda"],["AR","Argentina"],["AM","Armenia"],["AU","Australia"],["AT","Austria"],["AZ","Azerbaijan"],["BS","Bahamas"],["BH","Bahrain"],["BD","Bangladesh"],["BB","Barbados"],["BY","Belarus"],["BE","Belgium"],["BZ","Belize"],["BJ","Benin"],["BT","Bhutan"],["BO","Bolivia"],["BA","Bosnia and Herzegovina"],["BW","Botswana"],["BR","Brazil"],["BN","Brunei"],["BG","Bulgaria"],["BF","Burkina Faso"],["BI","Burundi"],["KH","Cambodia"],["CM","Cameroon"],["CA","Canada"],["CV","Cape Verde"],["CF","Central African Republic"],["TD","Chad"],["CL","Chile"],["CN","China"],["CO","Colombia"],["KM","Comoros"],["CG","Congo"],["CD","Congo (DRC)"],["CR","Costa Rica"],["CI","Côte d’Ivoire"],["HR","Croatia"],["CU","Cuba"],["CY","Cyprus"],["CZ","Czechia"],["DK","Denmark"],["DJ","Djibouti"],["DM","Dominica"],["DO","Dominican Republic"],["EC","Ecuador"],["EG","Egypt"],["SV","El Salvador"],["GQ","Equatorial Guinea"],["ER","Eritrea"],["EE","Estonia"],["SZ","Eswatini"],["ET","Ethiopia"],["FJ","Fiji"],["FI","Finland"],["FR","France"],["GA","Gabon"],["GM","Gambia"],["GE","Georgia"],["DE","Germany"],["GH","Ghana"],["GR","Greece"],["GD","Grenada"],["GT","Guatemala"],["GN","Guinea"],["GW","Guinea-Bissau"],["GY","Guyana"],["HT","Haiti"],["HN","Honduras"],["HU","Hungary"],["IS","Iceland"],["IN","India"],["ID","Indonesia"],["IR","Iran"],["IQ","Iraq"],["IE","Ireland"],["IL","Israel"],["IT","Italy"],["JM","Jamaica"],["JP","Japan"],["JO","Jordan"],["KZ","Kazakhstan"],["KE","Kenya"],["KI","Kiribati"],["KW","Kuwait"],["KG","Kyrgyzstan"],["LA","Laos"],["LV","Latvia"],["LB","Lebanon"],["LS","Lesotho"],["LR","Liberia"],["LY","Libya"],["LI","Liechtenstein"],["LT","Lithuania"],["LU","Luxembourg"],["MG","Madagascar"],["MW","Malawi"],["MY","Malaysia"],["MV","Maldives"],["ML","Mali"],["MT","Malta"],["MH","Marshall Islands"],["MR","Mauritania"],["MU","Mauritius"],["MX","Mexico"],["FM","Micronesia"],["MD","Moldova"],["MC","Monaco"],["MN","Mongolia"],["ME","Montenegro"],["MA","Morocco"],["MZ","Mozambique"],["MM","Myanmar"],["NA","Namibia"],["NR","Nauru"],["NP","Nepal"],["NL","Netherlands"],["NZ","New Zealand"],["NI","Nicaragua"],["NE","Niger"],["NG","Nigeria"],["MK","North Macedonia"],["NO","Norway"],["OM","Oman"],["PK","Pakistan"],["PW","Palau"],["PS","Palestine"],["PA","Panama"],["PG","Papua New Guinea"],["PY","Paraguay"],["PE","Peru"],["PH","Philippines"],["PL","Poland"],["PT","Portugal"],["QA","Qatar"],["RO","Romania"],["RU","Russia"],["RW","Rwanda"],["KN","Saint Kitts and Nevis"],["LC","Saint Lucia"],["VC","Saint Vincent and the Grenadines"],["WS","Samoa"],["SM","San Marino"],["ST","Sao Tome and Principe"],["SA","Saudi Arabia"],["SN","Senegal"],["RS","Serbia"],["SC","Seychelles"],["SL","Sierra Leone"],["SG","Singapore"],["SK","Slovakia"],["SI","Slovenia"],["SB","Solomon Islands"],["SO","Somalia"],["ZA","South Africa"],["KR","South Korea"],["SS","South Sudan"],["ES","Spain"],["LK","Sri Lanka"],["SD","Sudan"],["SR","Suriname"],["SE","Sweden"],["CH","Switzerland"],["SY","Syria"],["TW","Taiwan"],["TJ","Tajikistan"],["TZ","Tanzania"],["TH","Thailand"],["TL","Timor-Leste"],["TG","Togo"],["TO","Tonga"],["TT","Trinidad and Tobago"],["TN","Tunisia"],["TR","Türkiye"],["TM","Turkmenistan"],["TV","Tuvalu"],["UG","Uganda"],["UA","Ukraine"],["AE","United Arab Emirates"],["GB","United Kingdom"],["US","United States"],["UY","Uruguay"],["UZ","Uzbekistan"],["VU","Vanuatu"],["VA","Vatican City"],["VE","Venezuela"],["VN","Vietnam"],["YE","Yemen"],["ZM","Zambia"],["ZW","Zimbabwe"],["HK","Hong Kong"],["MO","Macao"],["PR","Puerto Rico"],["XK","Kosovo"],["GG","Guernsey"],["JE","Jersey"],["IM","Isle of Man"]];
+
+// ---------- state ----------
+const WIN_G=6, MARGIN=2;
+let state={ maxSets:3, setIndex:0, sets:{p1:[0,0,0], p2:[0,0,0]}, points:{p1:0,p2:0}, tiebreak:false, tb:{p1:0,p2:0} };
+
+function pointLabel(v){ return ['0','15','30','40'][v]||'Ad'; }
+function teamLine(teamIdx){
+  const a=document.getElementById('name'+teamIdx+'a').value.trim()||'—';
+  const b=document.getElementById('name'+teamIdx+'b').value.trim()||'—';
+  const fa=document.getElementById('flag'+teamIdx+'a').textContent||'';
+  const fb=document.getElementById('flag'+teamIdx+'b').textContent||'';
+  return `${fa} ${a} / ${fb} ${b}`.replace(/\s+/g,' ').trim();
+}
+
+function buildSets(){
+  const s1=document.getElementById('sets1'), s2=document.getElementById('sets2');
+  s1.innerHTML=''; s2.innerHTML='';
+  ['p1','p2'].forEach(p=>{ state.sets[p].length=state.maxSets; for(let i=0;i<state.maxSets;i++){ if(state.sets[p][i]==null) state.sets[p][i]=0; } });
+  for(let i=0;i<state.maxSets;i++){
+    const a=document.createElement('div'); a.className='set'; a.id='p1s'+(i+1); a.textContent=state.sets.p1[i]; s1.appendChild(a);
+    const b=document.createElement('div'); b.className='set'; b.id='p2s'+(i+1); b.textContent=state.sets.p2[i]; s2.appendChild(b);
+  }
+  s1.style.setProperty('--sets-count', String(state.maxSets));
+  s2.style.setProperty('--sets-count', String(state.maxSets));
+  updateUI();
+}
+
+function updateUI(){
+  for(let i=1;i<=state.maxSets;i++){
+    ['p1','p2'].forEach(p=>{
+      const el=document.getElementById(p+'s'+i);
+      if(el) el.classList.toggle('active', i-1===state.setIndex);
+    });
+  }
+  for(let i=0;i<state.maxSets;i++){
+    ['p1','p2'].forEach(p=>{
+      const el=document.getElementById(p+'s'+(i+1));
+      if(el) el.textContent=state.sets[p][i];
+    });
+  }
+  const p1=document.getElementById('p1points'), p2=document.getElementById('p2points');
+  if(state.tiebreak){ p1.textContent='TB '+state.tb.p1; p2.textContent='TB '+state.tb.p2; p1.classList.add('small'); p2.classList.add('small'); }
+  else { p1.textContent=pointLabel(state.points.p1); p2.textContent=pointLabel(state.points.p2); p1.classList.remove('small'); p2.classList.remove('small'); }
+  document.getElementById('label1').textContent=teamLine(1);
+  document.getElementById('label2').textContent=teamLine(2);
+}
+
+function clearPoints(){ state.points.p1=0; state.points.p2=0; state.tiebreak=false; state.tb.p1=0; state.tb.p2=0; }
+
+function checkSetWin(){
+  const i=state.setIndex, g1=state.sets.p1[i], g2=state.sets.p2[i];
+  if((g1>=WIN_G || g2>=WIN_G)){
+    if(Math.abs(g1-g2)>=MARGIN || g1===7 || g2===7){
+      if(state.setIndex<state.maxSets-1){ state.setIndex++; clearPoints(); }
+      else { clearPoints(); }
+    }
+  }
+  updateUI(); saveState();
+}
+
+function awardGame(winner){
+  const i=state.setIndex;
+  state.sets[winner][i]+=1;
+  clearPoints();
+  state.tiebreak=false;
+  checkSetWin();
+}
+
+function maybeTB(){
+  const i=state.setIndex;
+  if(state.sets.p1[i]===6 && state.sets.p2[i]===6){ state.tiebreak=true; }
+}
+
+function point(side,dir){
+  if(state.tiebreak){
+    state.tb[side]=Math.max(0, state.tb[side]+(dir>0?1:-1));
+    const a=state.tb.p1, b=state.tb.p2;
+    if((a>=7||b>=7) && Math.abs(a-b)>=2) awardGame(a>b?'p1':'p2');
+    updateUI(); saveState(); return;
+  }
+  let me=state.points[side]; const opp=side==='p1'?'p2':'p1'; const ov=state.points[opp];
+  if(dir>0){
+    if(me<=2) me++;
+    else if(me===3){
+      if(ov<3){ awardGame(side); return; }
+      else if(ov===3) me=4;
+      else if(ov===4){ state.points[opp]=3; me=3; }
+    } else if(me===4){ awardGame(side); return; }
+  } else { if(me>0) me--; }
+  state.points[side]=me; maybeTB(); updateUI(); saveState();
+}
+
+function resetGame(){ clearPoints(); updateUI(); saveState(); }
+function newMatch(){ state.setIndex=0; state.sets={p1:Array(state.maxSets).fill(0), p2:Array(state.maxSets).fill(0)}; clearPoints(); buildSets(); saveState(); }
+function changeMax(v){ state.maxSets=(parseInt(v,10)===5?5:3); newMatch(); }
+function swapSides(){
+  ['a','b'].forEach(slot=>{
+    const n1=document.getElementById('name1'+slot), n2=document.getElementById('name2'+slot);
+    const t=n1.value; n1.value=n2.value; n2.value=t;
+    const f1=document.getElementById('flag1'+slot), f2=document.getElementById('flag2'+slot);
+    const tf=f1.textContent; f1.textContent=f2.textContent; f2.textContent=tf;
+  });
+  const tmpS=state.sets.p1; state.sets.p1=state.sets.p2; state.sets.p2=tmpS;
+  const tmpP=state.points.p1; state.points.p1=state.points.p2; state.points.p2=tmpP;
+  const tmpTB=state.tb.p1; state.tb.p1=state.tb.p2; state.tb.p2=tmpTB;
+  updateUI(); saveState();
+}
+
+// ---------- countries panel ----------
+function filterCountries(slot,query){
+  const select=document.getElementById('country'+slot);
+  const q=(query||'').trim().toLowerCase(); const current=select.value; select.innerHTML='';
+  COUNTRIES.filter(([c,n])=>!q||c.toLowerCase().includes(q)||n.toLowerCase().includes(q))
+           .forEach(([c,n])=>{ const o=document.createElement('option'); o.value=c; o.textContent=n.toUpperCase()+' ('+c+')'; select.appendChild(o); });
+  let has=false; for(let i=0;i<select.options.length;i++){ if(select.options[i].value===current){ has=true; break; } }
+  if(has) select.value=current;
+  const chosen=select.value; if(chosen) setPlayerCountry(slot, chosen);
+}
+function setPlayerCountry(slot, cc){
+  const flagEl=document.getElementById('flag'+slot); if(flagEl) flagEl.textContent=ccToEmoji(cc);
+  updateUI(); saveState();
+}
+
+// ---------- live sync (Firebase) ----------
+function collectState(){
+  return {
+    labels:{ team1: teamLine(1), team2: teamLine(2) },
+    points:{ p1: state.points.p1, p2: state.points.p2, tiebreak: state.tiebreak, tb: {p1:state.tb.p1,p2:state.tb.p2} },
+    sets:{ p1: state.sets.p1.slice(), p2: state.sets.p2.slice(), index: state.setIndex, max: state.maxSets },
+    ts: Date.now()
+  };
+}
+
+async function saveState(){
+  const payload = collectState();
+  try{
+    await update(stateRef, payload);
+    document.getElementById('last').textContent = 'Saved ' + new Date(payload.ts).toLocaleTimeString();
+  }catch(e){
+    document.getElementById('last').textContent = 'Save failed: ' + (e?.message||e);
+  }
+}
+
+function syncLabels(){ /* called by inputs */ document.getElementById('label1').textContent=teamLine(1); document.getElementById('label2').textContent=teamLine(2); }
+
+// Initialize app (anon auth + presence)
+(async function init(){
+  document.getElementById('setCount').addEventListener('change', e=>changeMax(e.target.value));
+  ['1a','1b','2a','2b'].forEach(slot=>{
+    const sel=document.getElementById('country'+slot);
+    COUNTRIES.forEach(([c,n])=>{ const o=document.createElement('option'); o.value=c; o.textContent=n.toUpperCase()+' ('+c+')'; sel.appendChild(o); });
+  });
+  document.getElementById('country1a').value='ES';
+  document.getElementById('country1b').value='MX';
+  document.getElementById('country2a').value='AR';
+  document.getElementById('country2b').value='UY';
+  setPlayerCountry('1a','ES'); setPlayerCountry('1b','MX'); setPlayerCountry('2a','AR'); setPlayerCountry('2b','UY');
+  buildSets();
+
+  try {
+    const cred = await signInAnonymously(auth);
+    document.getElementById('conn').textContent = 'Signed in';
+    // Mark controller presence
+    await set(presenceRef, { online: true, ts: Date.now() });
+    window.addEventListener('beforeunload', ()=>{ set(presenceRef, { online:false, ts: Date.now() }); });
+    // If a previous state exists (e.g., from other device), pull it once
+    onValue(stateRef, snap => {
+      const s = snap.val();
+      if (s && s.sets && !window.__hydrated) {
+        // hydrate UI from DB once at start
+        try {
+          state.maxSets = s.sets?.max || state.maxSets;
+          state.setIndex = s.sets?.index || 0;
+          state.sets.p1 = s.sets?.p1 || state.sets.p1;
+          state.sets.p2 = s.sets?.p2 || state.sets.p2;
+          state.points.p1 = s.points?.p1 || 0;
+          state.points.p2 = s.points?.p2 || 0;
+          state.tiebreak = !!s.points?.tiebreak;
+          state.tb.p1 = s.points?.tb?.p1 || 0;
+          state.tb.p2 = s.points?.tb?.p2 || 0;
+          buildSets();
+          // restore labels
+          const t1 = s.labels?.team1 || '';
+          const t2 = s.labels?.team2 || '';
+          if (t1.includes('/')){
+            const parts = t1.split('/');
+            document.getElementById('name1a').value = parts[0].replace(/^[^A-Za-z]*\s?/, '').trim();
+            document.getElementById('name1b').value = parts[1].replace(/^[^A-Za-z]*\s?/, '').trim();
+          }
+          if (t2.includes('/')){
+            const parts = t2.split('/');
+            document.getElementById('name2a').value = parts[0].replace(/^[^A-Za-z]*\s?/, '').trim();
+            document.getElementById('name2b').value = parts[1].replace(/^[^A-Za-z]*\s?/, '').trim();
+          }
+          updateUI();
+        } catch(e){ /* ignore */ }
+        window.__hydrated = true;
+      }
+    }, { onlyOnce: true });
+  } catch (e){
+    document.getElementById('conn').textContent = 'Auth failed';
+  }
+})();
+</script>
+</body>
+</html>
